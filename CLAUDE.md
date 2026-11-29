@@ -19,4 +19,5 @@ guard). Use `nix run . -- <subcommand>` instead.
 
 A benchmark is a `benchmark_data/benchmarks.toml` entry plus a matching
 `benchmark_data/<key>.json` standard-json input. Generate the JSON with
-`extract` on a cloned Forge project whose directory name equals the TOML key.
+`extract` on a cloned Forge project whose directory name equals the TOML key,
+then run `python scripts/migrate_0_9.py` on it so it compiles with solc 0.9.0.

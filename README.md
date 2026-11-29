@@ -143,10 +143,12 @@ solc-bench compare bench-results.json --pipelines ir:evmasm --plot diff.png
 
 ### `solc-bench fetch <ref>`
 
-Downloads a Linux x86_64 solc binary. A release tag (`v0.8.35`) comes from
-the matching [argotorg/solidity release](https://github.com/argotorg/solidity/releases);
+Downloads a static Linux solc binary for the host architecture (x86_64 or
+aarch64). A release tag (`v0.8.35`) comes from the matching
+[argotorg/solidity release](https://github.com/argotorg/solidity/releases);
 a branch (`develop`) from the latest successful CircleCI `b_ubu_static`
-artifact. `CIRCLECI_TOKEN` / `GITHUB_TOKEN` raise rate limits.
+(`b_ubu_static_arm` on aarch64) artifact. `CIRCLECI_TOKEN` / `GITHUB_TOKEN`
+raise rate limits.
 
 | Flag | Default | Description |
 |------|---------|-------------|

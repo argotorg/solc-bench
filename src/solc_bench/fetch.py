@@ -1,6 +1,7 @@
-"""Download solc binaries from GitHub releases or CircleCI b_ubu_static artifacts."""
+"""Download static Linux solc binaries from GitHub releases or CircleCI artifacts."""
 
 import os
+import platform
 import shutil
 import tempfile
 from pathlib import Path
@@ -11,8 +12,13 @@ _GITHUB_REPO = "argotorg/solidity"
 _CIRCLECI_PROJECT_SLUG = "gh/argotorg/solidity"
 _GITHUB_API = "https://api.github.com"
 _CIRCLECI_API = "https://circleci.com/api/v2"
-_ARTIFACT_NAME = "solc-static-linux"
-_JOB_NAME = "b_ubu_static"
+# Per host architecture: the static Linux build's release asset / CircleCI artifact name,
+# and the CircleCI job that builds it.
+_LINUX_BUILDS = {
+    "x86_64": ("solc-static-linux", "b_ubu_static"),
+    "aarch64": ("solc-static-linux-arm", "b_ubu_static_arm"),
+}
+_ARTIFACT_NAME, _JOB_NAME = _LINUX_BUILDS.get(platform.machine(), _LINUX_BUILDS["x86_64"])
 _HTTP_TIMEOUT = 60
 
 

@@ -144,18 +144,22 @@ def plot_cross_version(baseline, target, metrics, output_path):
     return output_path, len(pipes), n_bench
 
 
-def plot_cross_pipeline(results, ref_pipeline, target_pipeline, metrics, output_path):
+def plot_cross_pipeline(
+    ref_results, target_results, ref_pipeline, target_pipeline, metrics, output_path
+):
     sns, plt = _import_deps()
 
     # data[metric] = {"benchmark":[], "pipeline":[], "value":[]}
     data = {}
-    for name, pipelines in results.results.items():
-        if ref_pipeline not in pipelines or target_pipeline not in pipelines:
+    for name, pipelines in ref_results.results.items():
+        ref_result = pipelines.get(ref_pipeline)
+        tgt_result = target_results.results.get(name, {}).get(target_pipeline)
+        if ref_result is None or tgt_result is None:
             continue
         for metric in metrics:
-            ref = _median(pipelines[ref_pipeline], metric)
-            ref_rel = _rel_pct(_samples(pipelines[ref_pipeline], metric), ref)
-            tgt_rel = _rel_pct(_samples(pipelines[target_pipeline], metric), ref)
+            ref = _median(ref_result, metric)
+            ref_rel = _rel_pct(_samples(ref_result, metric), ref)
+            tgt_rel = _rel_pct(_samples(tgt_result, metric), ref)
             if not ref_rel and not tgt_rel:
                 continue
             d = data.setdefault(
@@ -195,7 +199,10 @@ def plot_cross_pipeline(results, ref_pipeline, target_pipeline, metrics, output_
                 legend.remove()
 
     suptitle = f"{target_pipeline} vs {ref_pipeline} (relative to {ref_pipeline} median)"
-    suptitle += f" — {results.solc_version}"
+    if target_results.solc_version == ref_results.solc_version:
+        suptitle += f" — {ref_results.solc_version}"
+    else:
+        suptitle += f"\n{target_results.solc_version} vs {ref_results.solc_version}"
     fig.suptitle(suptitle, y=1.0)
     fig.tight_layout()
     fig.savefig(output_path, dpi=120, bbox_inches="tight")

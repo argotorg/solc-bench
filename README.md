@@ -124,12 +124,11 @@ solc-bench compare default.json sequence.json
 
 ### `solc-bench compare`
 
-Compares two result files, or two pipelines in one file (`--pipelines TARGET:REF`).
+Compares two result files, the baseline first. `FILE:PIPELINE` reads only that pipeline.
 `~noise` in the `winner` column means the difference isn't statistically significant or is under 0.10%.
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--pipelines TARGET:REF` | cross-version | Compare two pipelines e.g. `ir:evmasm` |
 | `--output FILE` | (none) | Write comparison JSON to file |
 | `--per-function [STAT]` | off | Per-function gas deltas |
 | `--summary` | off | Print the summary even with fewer than 10 benchmarks |
@@ -138,7 +137,7 @@ Compares two result files, or two pipelines in one file (`--pipelines TARGET:REF
 
 ```bash
 solc-bench compare baseline/bench-results.json target/bench-results.json
-solc-bench compare bench-results.json --pipelines ir:evmasm --plot diff.png
+solc-bench compare bench-results.json:evmasm bench-results.json:ir --plot diff.png
 ```
 
 ### `solc-bench fetch <ref>`
@@ -294,5 +293,5 @@ the overhead against plain unoptimized `ir` in the same run:
 
 ```bash
 solc-bench run --pipelines ir,ir-ethdebug --no-optimize --solc ./solc --benchmark-dir ./benchmark_data -o ethdebug.json
-solc-bench compare ethdebug.json --pipelines ir-ethdebug:ir
+solc-bench compare ethdebug.json:ir ethdebug.json:ir-ethdebug
 ```

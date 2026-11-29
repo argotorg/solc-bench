@@ -85,7 +85,7 @@ def _print_table(header, rows, color_fn=None, column_color_fns=None):
         print(render(row, color=colorize_cells))
 
 
-def _print_host_mismatch_banner(baseline, target):
+def _print_host_mismatch_banner(baseline, target, base_label="baseline"):
     """Warn when baseline and target were measured on different hosts."""
     diffs = []
     for side, key, label in [
@@ -103,10 +103,10 @@ def _print_host_mismatch_banner(baseline, target):
         if b is None and t is None:
             continue
         if b != t:
-            diffs.append(f"{label}: baseline={b!r} target={t!r}")
+            diffs.append(f"{label}: {base_label}={b!r} target={t!r}")
     if diffs:
         print()
-        print("WARNING: baseline and target measured on different hosts or postures:")
+        print(f"WARNING: {base_label} and target measured on different hosts or postures:")
         for d in diffs:
             print(f"  {d}")
 
@@ -294,16 +294,14 @@ def cross_version_per_function_table(
 
 
 def cross_pipeline_table(result: CrossPipelineComparison):
-    print(f"solc:      {result.run.solc_version}")
-    print(f"timestamp: {result.run.timestamp}")
-    if result.run.iterations is not None:
-        print(f"iterations: {result.run.iterations}")
-    if result.run.yul_optimizations is not None:
-        print(f"Yul optimizations: {result.run.yul_optimizations}")
-    print(
-        f"Pipeline comparison: {result.target_pipeline} vs "
-        f"{result.ref_pipeline}"
-    )
+    ref = result.ref_pipeline
+    tgt = result.target_pipeline
+    ref_run, target_run = result.ref, result.target
+    print(f"Ref:    {ref}, solc {ref_run.solc_version}{_iterations_suffix(ref_run)}")
+    print(f"Target: {tgt}, solc {target_run.solc_version}{_iterations_suffix(target_run)}")
+    for role, run_info in (("Ref", ref_run), ("Target", target_run)):
+        if run_info.yul_optimizations is not None:
+            print(f"{role} Yul optimizations: {run_info.yul_optimizations}")
     print(
         "Values are mean \u00b1 sample stddev. \u0394% = "
         "(target mean - ref mean) / ref mean. Negative = improvement "
@@ -313,6 +311,7 @@ def cross_pipeline_table(result: CrossPipelineComparison):
         f"winner = '~noise' unless the gap passes a Welch t-test and "
         f"|Δ%| ≥ {MIN_DELTA_PCT:g}%."
     )
+    _print_host_mismatch_banner(ref_run, target_run, base_label="ref")
     print()
 
     metric_names = _metric_names(result)
@@ -321,8 +320,6 @@ def cross_pipeline_table(result: CrossPipelineComparison):
         print("No results to compare.")
         return
 
-    ref = result.ref_pipeline
-    tgt = result.target_pipeline
     row_header = ["Benchmark", "Metric", tgt, ref, "\u0394%", "winner"]
     rows = []
 
@@ -397,7 +394,7 @@ class _Measurement:
 
 
 def summary(result: CrossVersionComparison | CrossPipelineComparison):
-    """Condensed overview of a cross-version or --pipelines compare result."""
+    """Condensed overview of a cross-version or cross-pipeline compare result."""
     print("\nSummary\n=======")
     _print_summary_legend()
     _print_summary([

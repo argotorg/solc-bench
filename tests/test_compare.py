@@ -13,8 +13,8 @@ OLD_SOLC = "0.8.35+commit.47b9dedd.Linux.g++"
 NEW_SOLC = "0.8.36+commit.11111111.Linux.g++"
 
 
-def result_file(sizes, solc_version=OLD_SOLC, hostname="host-a"):
-    """A result file measuring only creation_size: sizes[benchmark][pipeline]."""
+def result_file(benchmarks, solc_version=OLD_SOLC, hostname="host-a"):
+    """A result file measuring only creation_size: benchmarks[benchmark][pipeline] = size."""
     return {
         "solc_version": solc_version,
         "timestamp": "2026-10-01T12:00:00+00:00",
@@ -25,7 +25,7 @@ def result_file(sizes, solc_version=OLD_SOLC, hostname="host-a"):
                 pipeline: {"creation_size": {"values": [size, size], "median": size, "mean": size}}
                 for pipeline, size in pipelines.items()
             }
-            for benchmark, pipelines in sizes.items()
+            for benchmark, pipelines in benchmarks.items()
         },
     }
 

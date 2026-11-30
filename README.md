@@ -242,6 +242,17 @@ solc-bench extract --solc ./solc --project /tmp/openzeppelin-5.6.1 --output-dir 
 Then add the TOML entry. `extract` skips existing JSONs and never touches
 `benchmarks.toml`.
 
+Upstream code rarely compiles with solc 0.9.0 as is, so migrate the new input.
+`scripts/migrate_0_9.py` rewrites it in place to compile with both 0.8.x and
+0.9.0: `^0.8.x` and `<0.9.0` version pragmas become `>=`, and
+`pragma experimental ABIEncoderV2;` and `virtual` on modifiers are dropped.
+A modifier that is overridden needs a hand patch in the script's `PATCHES`.
+If the input has subsets, run `scripts/regenerate_subsets.sh` afterwards.
+
+```bash
+python scripts/migrate_0_9.py benchmark_data/openzeppelin-5.6.1.json
+```
+
 ### Gas benchmarks
 
 `gas = true` also collects `deployment_gas` and `method_gas` (requires

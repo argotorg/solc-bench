@@ -102,9 +102,10 @@ class CrossVersionComparison(BaseModel):
 
 
 class CrossPipelineComparison(BaseModel):
-    """Two pipelines in one result file, benchmarks[benchmark]."""
+    """Two pipelines, each from its own result file, benchmarks[benchmark]."""
 
-    run: RunInfo
+    ref: RunInfo
+    target: RunInfo
     ref_pipeline: str
     target_pipeline: str
     benchmarks: dict[str, PipelineComparison]
@@ -114,12 +115,11 @@ class CrossPipelineComparison(BaseModel):
             yield name, None, comparison
 
     def to_json(self) -> dict[str, Any]:
+        meta = {"solc_bench_version"}
         return {
             "mode": "cross-pipeline",
-            "solc_version": self.run.solc_version,
-            "timestamp": self.run.timestamp,
-            "iterations": self.run.iterations,
-            "yul_optimizations": self.run.yul_optimizations,
+            "ref": self.ref.model_dump(exclude=meta),
+            "target": self.target.model_dump(exclude=meta),
             "ref_pipeline": self.ref_pipeline,
             "target_pipeline": self.target_pipeline,
             "benchmarks": {name: c.to_json("ref") for name, c in self.benchmarks.items()},
@@ -216,14 +216,17 @@ def compare_compiler_versions(baseline: ResultFile, target: ResultFile) -> Cross
 
 
 def compare_pipelines(
-    results: ResultFile, ref_pipeline: str, target_pipeline: str
+    ref_results: ResultFile,
+    ref_pipeline: str,
+    target_results: ResultFile,
+    target_pipeline: str,
 ) -> CrossPipelineComparison:
-    """Compare two pipelines within a single result set, return per-benchmark deltas."""
+    """Compare two pipelines, each from its own result set."""
     benchmarks = {}
 
-    for name, pipelines in results.results.items():
+    for name, pipelines in ref_results.results.items():
         ref_result = pipelines.get(ref_pipeline)
-        tgt_result = pipelines.get(target_pipeline)
+        tgt_result = target_results.results.get(name, {}).get(target_pipeline)
         if ref_result is None or tgt_result is None:
             continue
         # TODO: per-function ratios across pipelines (e.g. evmasm vs ir
@@ -232,7 +235,8 @@ def compare_pipelines(
         benchmarks[name] = PipelineComparison(metrics=_compare_metrics(ref_result, tgt_result))
 
     return CrossPipelineComparison(
-        run=results.run_info,
+        ref=ref_results.run_info,
+        target=target_results.run_info,
         ref_pipeline=ref_pipeline,
         target_pipeline=target_pipeline,
         benchmarks=benchmarks,

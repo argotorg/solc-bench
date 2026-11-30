@@ -183,31 +183,43 @@ def _resolve_pipelines(args):
 
 
 def cmd_compare(args):
-    if args.pipelines is not None and args.target is not None:
-        raise ValueError("--pipelines cannot be combined with a second file")
-    if args.pipelines is None and args.target is None:
-        raise ValueError("provide a target file or --pipelines TARGET:REF")
-    if args.pipelines is not None and args.per_function:
-        raise ValueError(
-            "--per-function is not supported with --pipelines "
-            "(cross-version mode only)"
-        )
+    baseline_file, baseline_selected = _split_pipeline_selector(args.baseline)
+    target_file, target_selected = _split_pipeline_selector(args.target)
+    # A pipeline named for one file only is read from both.
+    baseline_selected = baseline_selected or target_selected
+    target_selected = target_selected or baseline_selected
+    two_pipelines = baseline_selected != target_selected
+    if two_pipelines and args.per_function:
+        raise ValueError("--per-function is not supported between two pipelines")
     shown_metrics = ALL_METRICS if args.show_hidden else DEFAULT_SHOWN_METRICS
     plot_metrics = _parse_plot_metrics(args.plot_metric, shown_metrics)
 
-    baseline_data = _load_shown_results(args.baseline, args.show_hidden)
-    if args.pipelines is not None:
-        target_pipe, sep, ref = args.pipelines.partition(":")
-        if not (sep and target_pipe and ref):
-            raise ValueError("--pipelines must be 'TARGET:REF'")
-        result = compare_pipelines(baseline_data, ref, target_pipe)
+    baseline_data = _load_shown_results(baseline_file, args.show_hidden)
+    target_data = _load_shown_results(target_file, args.show_hidden)
+    if baseline_selected:
+        baseline_data = _only_pipeline(baseline_file, baseline_data, baseline_selected)
+        target_data = _only_pipeline(target_file, target_data, target_selected)
+
+    if two_pipelines:
+        result = compare_pipelines(
+            baseline_data, baseline_selected, target_data, target_selected
+        )
+        if not result.benchmarks:
+            raise ValueError(
+                f"no benchmark has both {baseline_selected} results in {baseline_file} "
+                f"and {target_selected} results in {target_file}"
+            )
         table_fn = reporter.cross_pipeline_table
         plot_fn = lambda path: _plot_cross_pipeline(
-            baseline_data, ref, target_pipe, plot_metrics, path
+            baseline_data, target_data, baseline_selected, target_selected, plot_metrics, path
         )
     else:
-        target_data = _load_shown_results(args.target, args.show_hidden)
         result = compare_compiler_versions(baseline_data, target_data)
+        if not result.benchmarks:
+            raise ValueError(
+                f"no benchmark has results for the same pipeline in both {baseline_file} "
+                f"and {target_file}"
+            )
         table_fn = reporter.cross_version_table
         plot_fn = lambda path: _plot_cross_version(
             baseline_data, target_data, plot_metrics, path
@@ -229,14 +241,42 @@ def cmd_compare(args):
     return 0
 
 
+def _split_pipeline_selector(argument):
+    """Split a FILE:PIPELINE argument into (file, pipeline); plain FILE gives (file, None)."""
+    file, colon, pipeline = argument.rpartition(":")
+    # An existing file is taken as is, even if its own name contains a colon.
+    if not colon or Path(argument).exists():
+        return argument, None
+    if not file or not pipeline:
+        raise ValueError(f"expected FILE:PIPELINE, got '{argument}'")
+    return file, pipeline
+
+
+def _only_pipeline(file, data, pipeline):
+    """`data` reduced to the results of one pipeline, which it must hold."""
+    results = {
+        name: {pipeline: pipelines[pipeline]}
+        for name, pipelines in data.results.items()
+        if pipeline in pipelines
+    }
+    if not results:
+        held = ", ".join(_held_pipelines(data)) or "no results"
+        raise ValueError(f"{file} has no {pipeline} results (it holds: {held})")
+    return data.model_copy(update={"results": results})
+
+
+def _held_pipelines(data):
+    return sorted({pipeline for pipelines in data.results.values() for pipeline in pipelines})
+
+
 def _plot_cross_version(baseline, target, metrics, path):
     from solc_bench.plot import plot_cross_version
     plot_cross_version(baseline, target, metrics, path)
 
 
-def _plot_cross_pipeline(results, ref, target, metrics, path):
+def _plot_cross_pipeline(ref_results, target_results, ref, target, metrics, path):
     from solc_bench.plot import plot_cross_pipeline
-    plot_cross_pipeline(results, ref, target, metrics, path)
+    plot_cross_pipeline(ref_results, target_results, ref, target, metrics, path)
 
 
 def _load_shown_results(path, show_hidden):
@@ -458,14 +498,14 @@ def build_parser():
 
     cmp_parser = subparsers.add_parser(
         "compare",
-        help="Compare two result files, or two pipelines in one file",
+        help="Compare two result files",
         description=(
-            "Compare benchmark results in one of two modes:\n"
-            "  cross-version (two files):  "
-            "solc-bench compare baseline/bench-results.json "
+            "Compare two result files, the baseline first. "
+            "FILE:PIPELINE reads only that pipeline:\n"
+            "  solc-bench compare baseline/bench-results.json "
             "target/bench-results.json\n"
-            "  cross-pipeline (one file):  "
-            "solc-bench compare bench-results.json --pipelines ir:evmasm"
+            "  solc-bench compare bench-results.json:evmasm "
+            "bench-results.json:ir"
         ),
         formatter_class=RawDescriptionHelpFormatter,
         allow_abbrev=False,
@@ -474,19 +514,12 @@ def build_parser():
     cmp_parser.add_argument(
         "baseline",
         metavar="bench-results.json",
-        help="Baseline result JSON, or the single file with --pipelines",
+        help="Baseline result JSON, or FILE:PIPELINE",
     )
     cmp_parser.add_argument(
         "target",
         metavar="target_bench-results.json",
-        nargs="?",
-        default=None,
-        help="Target result JSON (cross-version mode only)",
-    )
-    cmp_parser.add_argument(
-        "--pipelines",
-        default=None,
-        help="Compare two pipelines in one file: TARGET:REF (e.g. ir:evmasm)",
+        help="Target result JSON, or FILE:PIPELINE",
     )
     cmp_parser.add_argument(
         "--output", default=None, help="Write comparison JSON to file"
@@ -499,7 +532,7 @@ def build_parser():
         choices=["min", "mean", "median", "max"],
         help=(
             "Print per-function gas deltas, sort by |delta of STAT| "
-            "(default: median). Cross-version mode only."
+            "(default: median). Not supported between two pipelines."
         ),
     )
     cmp_parser.add_argument(

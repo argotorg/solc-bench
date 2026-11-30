@@ -380,17 +380,28 @@ def test_compare_cross_version(cli, two_runs, tmp_path):
     assert "cpu_time" in comparison and "creation_size" in comparison
 
 
-def test_compare_cross_pipeline(cli, two_runs):
-    baseline, _ = two_runs
-    proc = cli("compare", baseline, "--pipelines", "ir:evmasm")
-    assert "Counter" in proc.stdout
-
-
-def test_compare_rejects_mixed_modes(cli, two_runs):
+def test_compare_two_pipelines_of_two_files(cli, two_runs, tmp_path):
     baseline, target = two_runs
-    proc = cli("compare", baseline, target, "--pipelines", "ir:evmasm", check=False)
-    assert proc.returncode == 1
-    assert "Error:" in proc.stderr
+    cmp_json = tmp_path / "cmp.json"
+    cli("compare", f"{baseline}:evmasm", f"{target}:ir", "--output", cmp_json)
+    baseline_run = load_json(baseline)
+    target_run = load_json(target)
+    result = load_json(cmp_json)
+    assert result["mode"] == "cross-pipeline"
+    assert result["ref"]["timestamp"] == baseline_run["timestamp"]
+    assert result["target"]["timestamp"] == target_run["timestamp"]
+    size = result["benchmarks"]["Counter"]["creation_size"]
+    assert size["ref_mean"] == baseline_run["results"]["Counter"]["evmasm"]["creation_size"]["mean"]
+    assert size["target_mean"] == target_run["results"]["Counter"]["ir"]["creation_size"]["mean"]
+
+
+def test_compare_one_pipeline_of_two_files(cli, two_runs, tmp_path):
+    baseline, target = two_runs
+    cmp_json = tmp_path / "cmp.json"
+    cli("compare", f"{baseline}:ir", f"{target}:ir", "--per-function", "--output", cmp_json)
+    result = load_json(cmp_json)
+    assert result["mode"] == "cross-version"
+    assert set(result["benchmarks"]["Counter"]) == {"ir"}
 
 
 @pytest.fixture
@@ -410,7 +421,7 @@ def test_compare_hides_metrics_unless_show_hidden(cli, results_with_hidden, tmp_
     if mode == "cross-version":
         args = [baseline, target]
     else:
-        args = [baseline, "--pipelines", "ir:evmasm"]
+        args = [f"{baseline}:evmasm", f"{baseline}:ir"]
 
     for show_hidden in (False, True):
         cmp_json = tmp_path / f"cmp-{show_hidden}.json"

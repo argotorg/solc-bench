@@ -30,12 +30,6 @@ def result_file(benchmarks, solc_version=OLD_SOLC, hostname="host-a"):
     }
 
 
-# Every (file, pipeline) pair has its own size, so a comparison that read a
-# side from the wrong file or the wrong pipeline shows up in the means.
-FIRST = result_file({"C": {"evmasm": 100, "ir": 200}})
-SECOND = result_file({"C": {"evmasm": 1000, "ir": 2000}}, solc_version=NEW_SOLC)
-
-
 def test_benchmarks_without_both_sides_are_skipped():
     first = result_file({"both": {"evmasm": 1}, "ref-only": {"evmasm": 1}, "wrong-side": {"ir": 1}})
     second = result_file({"both": {"ir": 2}, "target-only": {"ir": 2}, "wrong-side": {"evmasm": 2}})
@@ -43,6 +37,12 @@ def test_benchmarks_without_both_sides_are_skipped():
         ResultFile.model_validate(first), "evmasm", ResultFile.model_validate(second), "ir"
     )
     assert list(result.benchmarks) == ["both"]
+
+
+# Every (file, pipeline) pair has its own size, so a comparison that read a
+# side from the wrong file or the wrong pipeline shows up in the means.
+FIRST = result_file({"C": {"evmasm": 100, "ir": 200}})
+SECOND = result_file({"C": {"evmasm": 1000, "ir": 2000}}, solc_version=NEW_SOLC)
 
 
 @pytest.fixture

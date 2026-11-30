@@ -70,8 +70,8 @@ def compare_cli(tmp_path, monkeypatch, capsys):
     return run
 
 
-def creation_size(cmp_json):
-    return json.loads(cmp_json.read_text(encoding="utf-8"))["benchmarks"]["C"]
+def load_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_two_pipelines_take_the_first_file_as_baseline(compare_cli, tmp_path):
@@ -85,7 +85,7 @@ def test_two_pipelines_take_the_first_file_as_baseline(compare_cli, tmp_path):
     assert header == ["Benchmark", "Metric", "ir", "evmasm", "Δ%", "winner"]
     assert row == ["C", "creation_size", "2,000", "100", "+1900.0%", "evmasm"]
 
-    result = json.loads(cmp_json.read_text(encoding="utf-8"))
+    result = load_json(cmp_json)
     assert result["mode"] == "cross-pipeline"
     assert (result["ref_pipeline"], result["target_pipeline"]) == ("evmasm", "ir")
     assert result["ref"]["solc_version"] == OLD_SOLC
@@ -102,7 +102,7 @@ def test_two_pipelines_follow_the_file_order_not_the_pipeline_names(compare_cli,
     assert code == 0
     assert f"Ref:    ir, solc {NEW_SOLC} n=2" in out
     assert f"Target: evmasm, solc {OLD_SOLC} n=2" in out
-    size = creation_size(cmp_json)["creation_size"]
+    size = load_json(cmp_json)["benchmarks"]["C"]["creation_size"]
     assert (size["ref_mean"], size["target_mean"], size["delta_pct"]) == (2000, 100, -95.0)
 
 
@@ -122,7 +122,7 @@ def test_same_pipeline_is_a_cross_version_comparison_of_only_that_pipeline(
     assert f"Baseline: {OLD_SOLC} n=2" in out
     assert f"Target:   {NEW_SOLC} n=2" in out
 
-    result = json.loads(cmp_json.read_text(encoding="utf-8"))
+    result = load_json(cmp_json)
     assert result["mode"] == "cross-version"
     assert list(result["benchmarks"]["C"]) == ["ir"]
     size = result["benchmarks"]["C"]["ir"]["creation_size"]
@@ -167,12 +167,12 @@ def test_an_existing_file_with_a_colon_in_its_name_is_not_split(compare_cli, tmp
     cmp_json = tmp_path / "cmp.json"
     code, _, _ = compare_cli(odd, SECOND, "--output", cmp_json)
     assert code == 0
-    assert set(creation_size(cmp_json)) == {"evmasm", "ir"}
+    assert set(load_json(cmp_json)["benchmarks"]["C"]) == {"evmasm", "ir"}
 
     # ... and can still be given a pipeline.
     code, _, _ = compare_cli(f"{odd}:evmasm", SECOND, "--output", cmp_json)
     assert code == 0
-    assert set(creation_size(cmp_json)) == {"evmasm"}
+    assert set(load_json(cmp_json)["benchmarks"]["C"]) == {"evmasm"}
 
 
 def test_two_pipelines_warn_about_differing_hosts(compare_cli):

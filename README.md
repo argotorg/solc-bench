@@ -145,7 +145,9 @@ solc-bench compare bench-results.json:evmasm bench-results.json:ir --plot diff.p
 Follows each metric across several result files, e.g. one per release, as the
 geomean Δ% against the first file over the benchmarks every file has. Labels
 default to the solc version; `LABEL=FILE` names a column, `FILE:PIPELINE` reads only
-that pipeline. Benchmarks missing from some file are listed and left out.
+that pipeline, from every file. Benchmarks or metrics missing from some file are
+listed and left out. When two solc versions would get the same label, name them
+with `LABEL=FILE`.
 
 | Flag | Default | Description |
 |------|---------|-------------|

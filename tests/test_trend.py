@@ -7,7 +7,7 @@ import pytest
 
 from solc_bench import cli
 from solc_bench.results import ResultFile
-from solc_bench.trend import compute_trend, missing_benchmarks, run_labels
+from solc_bench.trend import compute_trend, missing_benchmarks, missing_metrics, run_labels
 
 
 def result_file(cpu_times, solc_version="0.8.35+commit.47b9dedd.Linux.g++"):
@@ -82,6 +82,24 @@ def test_labels_come_from_the_solc_version(versions, labels):
     assert run_labels(runs(*(result_file({}, v) for v in versions))) == labels
 
 
+def test_versions_a_short_label_cannot_tell_apart_are_an_error():
+    files = runs(result_file({}, "0.9.0-ci.2026.11.1"), result_file({}, "0.9.0-ci.2026.12.1"))
+    with pytest.raises(ValueError, match="0.9.0-ci.2026.11.1, 0.9.0-ci.2026.12.1 apart"):
+        run_labels(files)
+
+
+def test_identical_versions_without_a_commit_are_numbered():
+    assert run_labels(runs(result_file({}, "0.9.0"), result_file({}, "0.9.0"))) == ["0.9.0#1", "0.9.0#2"]
+
+
+def test_metrics_some_file_lacks_are_reported():
+    with_gas = result_file({"a": {"evmasm": 1.0}, "b": {"evmasm": 1.0}})
+    for pipelines in with_gas["results"].values():
+        pipelines["evmasm"]["gas_used"] = {"values": [5], "median": 5, "mean": 5}
+    without_gas = result_file({"a": {"evmasm": 2.0}})
+    assert missing_metrics(runs(without_gas, with_gas)) == [{("gas_used", "evmasm"): 1}, {}]
+
+
 @pytest.fixture
 def trend_cli(tmp_path, monkeypatch, capsys):
     """Run `solc-bench trend`. A dict is written to results-<position>.json; a
@@ -104,7 +122,7 @@ def trend_cli(tmp_path, monkeypatch, capsys):
     return run
 
 
-OLD = result_file({"a": {"evmasm": 1.0, "ir": 1.0}, "b": {"evmasm": 1.0}})
+OLD = result_file({"a": {"evmasm": 1.0, "ir": 1.0}})
 NEW = result_file(
     {"a": {"evmasm": 0.8, "ir": 2.0}},
     solc_version="0.9.0-ci.2026.12.1+commit.ee7cc902.Linux.g++",
@@ -112,13 +130,46 @@ NEW = result_file(
 
 
 def test_table_has_a_column_per_later_file(trend_cli):
-    code, out, err = trend_cli(OLD, ("develop", NEW, "evmasm"))
+    code, out, _ = trend_cli(OLD, ("develop", NEW, "evmasm"))
     assert code == 0
     header, _, row = out.splitlines()[-3:]
     assert header.split() == ["Metric", "n", "develop"]
     assert row.split() == ["cpu_time", "1", "-20.0%"]
-    assert "develop lacks 1 result(s) other files have" in err
-    assert "b (evmasm)" in err
+
+
+def test_missing_benchmarks_are_listed_and_left_out(trend_cli):
+    code, out, err = trend_cli(OLD, ("develop", result_file({"a": {"evmasm": 0.8}}), None))
+    assert code == 0
+    assert out.splitlines()[-1].split() == ["cpu_time", "1", "-20.0%"]
+    assert "develop lacks 1 result(s) other files have, left out of every column: a (ir)" in err
+
+
+def test_missing_metrics_are_listed(trend_cli):
+    with_gas = result_file({"a": {"evmasm": 1.0}})
+    with_gas["results"]["a"]["evmasm"]["gas_used"] = {"values": [5], "median": 5, "mean": 5}
+    code, out, err = trend_cli(OLD, ("develop", with_gas, None))
+    assert code == 0
+    assert "0.8.35 lacks metrics other files have, left out of those metrics' rows: gas_used (evmasm, 1 benchmark(s))" in err
+
+
+def test_a_different_host_is_a_warning_naming_the_file(trend_cli):
+    other_host = {**NEW, "hardware": {"hostname": "elsewhere"}}
+    code, out, _ = trend_cli(OLD, ("develop", other_host, None))
+    assert code == 0
+    assert "WARNING: 0.8.35 and develop measured on different hosts" in out
+    assert "host: 0.8.35=None develop='elsewhere'" in out
+
+
+def test_labels_must_differ(trend_cli):
+    code, _, err = trend_cli(("x", OLD, None), ("x", NEW, None))
+    assert code == 1
+    assert "column labels must differ, got more than once: x" in err
+
+
+def test_default_labels_ignore_files_given_a_label(trend_cli):
+    code, out, _ = trend_cli(OLD, ("rebuild", OLD, None))
+    assert code == 0
+    assert out.splitlines()[0].split()[0] == "0.8.35"
 
 
 def test_files_must_name_the_same_pipeline(trend_cli):
@@ -141,8 +192,34 @@ def test_an_existing_file_with_an_equals_sign_is_not_split(trend_cli, tmp_path):
     assert "0.8.35" in out
 
 
+def test_an_existing_file_with_an_equals_sign_takes_a_pipeline(trend_cli, tmp_path):
+    path = tmp_path / "a=b.json"
+    path.write_text(json.dumps(OLD), encoding="utf-8")
+    code, out, _ = trend_cli((None, path, "evmasm"), NEW)
+    assert code == 0
+    assert out.splitlines()[-1].split() == ["cpu_time", "1", "-20.0%"]
+
+
 def test_plot_dir_gets_one_png_per_metric(trend_cli, tmp_path):
     pytest.importorskip("seaborn")
     code, _, _ = trend_cli(OLD, NEW, "--plot-dir", str(tmp_path / "plots"))
     assert code == 0
     assert [p.name for p in (tmp_path / "plots").iterdir()] == ["cpu_time.png"]
+
+
+def test_plot_handles_one_pipeline_and_long_labels(trend_cli, tmp_path):
+    pytest.importorskip("seaborn")
+    code, _, _ = trend_cli(
+        ("a-rather-long-label", OLD, "evmasm"), ("another-long-label", NEW, None),
+        "--plot-dir", str(tmp_path / "plots"),
+    )
+    assert code == 0
+    assert (tmp_path / "plots" / "cpu_time.png").exists()
+
+
+def test_plot_handles_more_pipelines_than_colors(tmp_path):
+    pytest.importorskip("seaborn")
+    from solc_bench.plot import plot_trend
+    pipelines = {f"p{i}": 1.0 + i for i in range(6)}
+    series = compute_trend(runs(result_file({"a": pipelines}), result_file({"a": pipelines})))
+    assert len(plot_trend(["x", "y"], series, tmp_path)) == 1

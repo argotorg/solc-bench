@@ -317,7 +317,11 @@ def cmd_trend(args):
     for _, file, _ in parsed:
         data = _load_shown_results(file, args.show_hidden)
         runs.append(_only_pipeline(file, data, pipeline) if pipeline else data)
-    labels = [label or default for (label, _, _), default in zip(parsed, trend.run_labels(runs))]
+    defaults = iter(trend.run_labels([run for (label, _, _), run in zip(parsed, runs) if not label]))
+    labels = [label or next(defaults) for label, _, _ in parsed]
+    repeated = sorted(label for label, count in Counter(labels).items() if count > 1)
+    if repeated:
+        raise ValueError(f"column labels must differ, got more than once: {', '.join(repeated)}")
 
     for label, missing in zip(labels, trend.missing_benchmarks(runs)):
         if missing:
@@ -325,6 +329,14 @@ def cmd_trend(args):
             print(
                 f"warning: {label} lacks {len(missing)} result(s) other files have, "
                 f"left out of every column: {names}",
+                file=sys.stderr,
+            )
+    for label, missing in zip(labels, trend.missing_metrics(runs)):
+        if missing:
+            names = ", ".join(f"{m} ({p}, {n} benchmark(s))" for (m, p), n in missing.items())
+            print(
+                f"warning: {label} lacks metrics other files have, "
+                f"left out of those metrics' rows: {names}",
                 file=sys.stderr,
             )
 
@@ -343,7 +355,9 @@ def cmd_trend(args):
 def _split_label(argument):
     """Split a LABEL=FILE argument into (label, file); plain FILE gives (None, file)."""
     label, equals, file = argument.partition("=")
-    if not equals or Path(argument).exists():
+    # As for FILE:PIPELINE, an existing file is taken as is, with or without a selector.
+    without_selector = argument.rpartition(":")[0]
+    if not equals or Path(argument).exists() or (without_selector and Path(without_selector).exists()):
         return None, argument
     if not label or not file:
         raise ValueError(f"expected LABEL=FILE, got '{argument}'")
@@ -628,7 +642,8 @@ def build_parser():
         description=(
             "Geomean change of each metric across result files, relative to the first,\n"
             "e.g. one file per solc release. Labels default to the solc version;\n"
-            "LABEL=FILE names a column, FILE:PIPELINE reads only that pipeline:\n"
+            "LABEL=FILE names a column, FILE:PIPELINE reads only that pipeline\n"
+            "from every file:\n"
             "  solc-bench trend 0.8.35.json 0.8.36.json develop=develop.json\n"
             "  solc-bench trend a.json:evmasm b.json c.json --plot-dir plots/"
         ),

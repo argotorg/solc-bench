@@ -58,6 +58,22 @@ def missing_benchmarks(runs: list[ResultFile]) -> list[list[tuple[str, str]]]:
     return [sorted(everything - h) for h in held]
 
 
+def missing_metrics(runs: list[ResultFile]) -> list[dict[tuple[str, str], int]]:
+    """Per run, {(metric, pipeline): benchmark count} for metrics another run has
+    on a (benchmark, pipeline) this run also has, but this run lacks."""
+    held = [
+        {(b, p, m) for b, pipelines in run.results.items() for p, r in pipelines.items() for m in r.metrics}
+        for run in runs
+    ]
+    everything = set().union(*held)
+    return [
+        dict(sorted(Counter(
+            (m, p) for b, p, m in everything - h if p in run.results.get(b, {})
+        ).items()))
+        for run, h in zip(runs, held)
+    ]
+
+
 def run_labels(runs: list[ResultFile]) -> list[str]:
     """Short labels from each run's solc version, with the commit added where versions repeat."""
     labels = [_short_version(run.solc_version) for run in runs]
@@ -67,6 +83,13 @@ def run_labels(runs: list[ResultFile]) -> list[str]:
         for label, run in zip(labels, runs)
     ]
     counts = Counter(labels)
+    for label in (label for label, count in counts.items() if count > 1):
+        versions = sorted({run.solc_version for l, run in zip(labels, runs) if l == label})
+        if len(versions) > 1:
+            raise ValueError(
+                f"cannot tell {', '.join(versions)} apart in a short label; "
+                "name the files with LABEL=FILE"
+            )
     return [f"{label}#{i + 1}" if counts[label] > 1 else label for i, label in enumerate(labels)]
 
 

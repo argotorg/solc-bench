@@ -140,6 +140,22 @@ solc-bench compare baseline/bench-results.json target/bench-results.json
 solc-bench compare bench-results.json:evmasm bench-results.json:ir --plot diff.png
 ```
 
+### `solc-bench trend`
+
+Follows each metric across several result files, e.g. one per release, as the
+geomean Δ% against the first file over the benchmarks every file has. Labels
+default to the solc version; `LABEL=FILE` names a column, `FILE:PIPELINE` reads only
+that pipeline. Benchmarks missing from some file are listed and left out.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--plot-dir DIR` | (none) | Write one `<metric>.png` per metric, requires `[plot]` |
+| `--show-hidden` | off | Also report metrics hidden by default |
+
+```bash
+solc-bench trend 0.8.35.json 0.8.36.json 0.8.37.json develop=develop.json --plot-dir plots/
+```
+
 ### `solc-bench fetch <ref>`
 
 Downloads a static Linux solc binary for the host architecture (x86_64 or

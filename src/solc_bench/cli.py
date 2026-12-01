@@ -20,7 +20,7 @@ from solc_bench.extract import extract_inputs
 from solc_bench.fetch import FetchError, fetch_solc
 from solc_bench.host import check_variance_factors
 from solc_bench.metrics import ALL_METRICS, DEFAULT_SHOWN_METRICS, HIDDEN
-from solc_bench import reporter
+from solc_bench import reporter, trend
 from solc_bench.results import ResultFile
 from solc_bench.solidity import validate_standard_json
 
@@ -299,6 +299,57 @@ def _parse_plot_metrics(raw, shown_metrics):
     return metrics
 
 
+def cmd_trend(args):
+    if len(args.results) < 2:
+        raise ValueError("trend needs at least two result files")
+    parsed = []
+    for argument in args.results:
+        label, rest = _split_label(argument)
+        parsed.append((label, *_split_pipeline_selector(rest)))
+    named = {pipeline for _, _, pipeline in parsed if pipeline}
+    if len(named) > 1:
+        raise ValueError(
+            f"trend follows one pipeline across files, got {', '.join(sorted(named))}"
+        )
+    pipeline = next(iter(named), None)
+
+    runs = []
+    for _, file, _ in parsed:
+        data = _load_shown_results(file, args.show_hidden)
+        runs.append(_only_pipeline(file, data, pipeline) if pipeline else data)
+    labels = [label or default for (label, _, _), default in zip(parsed, trend.run_labels(runs))]
+
+    for label, missing in zip(labels, trend.missing_benchmarks(runs)):
+        if missing:
+            names = ", ".join(f"{b} ({p})" for b, p in missing)
+            print(
+                f"warning: {label} lacks {len(missing)} result(s) other files have, "
+                f"left out of every column: {names}",
+                file=sys.stderr,
+            )
+
+    series = trend.compute_trend(runs)
+    if not series:
+        raise ValueError("no benchmark has results in every file")
+    reporter.trend_table(labels, runs, series)
+
+    if args.plot_dir:
+        from solc_bench.plot import plot_trend
+        plot_trend(labels, series, args.plot_dir)
+        print(f"Plots written to {args.plot_dir}", file=sys.stderr)
+    return 0
+
+
+def _split_label(argument):
+    """Split a LABEL=FILE argument into (label, file); plain FILE gives (None, file)."""
+    label, equals, file = argument.partition("=")
+    if not equals or Path(argument).exists():
+        return None, argument
+    if not label or not file:
+        raise ValueError(f"expected LABEL=FILE, got '{argument}'")
+    return label, file
+
+
 def cmd_extract(args):
     output_dir = args.output_dir or Path(args.project).parent
     project_name = Path(args.project).resolve().name
@@ -569,6 +620,41 @@ def build_parser():
             "Metric(s) to plot, comma-separated for multiple panels "
             "(default: cpu_time). E.g. wall_time,peak_rss"
         ),
+    )
+
+    trend_parser = subparsers.add_parser(
+        "trend",
+        help="Follow each metric across several result files",
+        description=(
+            "Geomean change of each metric across result files, relative to the first,\n"
+            "e.g. one file per solc release. Labels default to the solc version;\n"
+            "LABEL=FILE names a column, FILE:PIPELINE reads only that pipeline:\n"
+            "  solc-bench trend 0.8.35.json 0.8.36.json develop=develop.json\n"
+            "  solc-bench trend a.json:evmasm b.json c.json --plot-dir plots/"
+        ),
+        formatter_class=RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    trend_parser.set_defaults(func=cmd_trend)
+    trend_parser.add_argument(
+        "results",
+        nargs="+",
+        metavar="[LABEL=]FILE[:PIPELINE]",
+        help="Result JSONs, oldest first; the first is the baseline",
+    )
+    trend_parser.add_argument(
+        "--plot-dir",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Write one <metric>.png per metric to DIR. Requires the 'plot' "
+            "extra: pip install 'solc-bench[plot]'."
+        ),
+    )
+    trend_parser.add_argument(
+        "--show-hidden",
+        action="store_true",
+        help=f"Also report metrics hidden by default ({', '.join(sorted(HIDDEN))})",
     )
 
     ext_parser = subparsers.add_parser(

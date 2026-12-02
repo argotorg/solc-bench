@@ -85,7 +85,7 @@ def _print_table(header, rows, color_fn=None, column_color_fns=None):
         print(render(row, color=colorize_cells))
 
 
-def _print_host_mismatch_banner(baseline, target, base_label="baseline"):
+def _print_host_mismatch_banner(baseline, target, base_label="baseline", target_label="target"):
     """Warn when baseline and target were measured on different hosts."""
     diffs = []
     for side, key, label in [
@@ -103,10 +103,10 @@ def _print_host_mismatch_banner(baseline, target, base_label="baseline"):
         if b is None and t is None:
             continue
         if b != t:
-            diffs.append(f"{label}: {base_label}={b!r} target={t!r}")
+            diffs.append(f"{label}: {base_label}={b!r} {target_label}={t!r}")
     if diffs:
         print()
-        print(f"WARNING: {base_label} and target measured on different hosts or postures:")
+        print(f"WARNING: {base_label} and {target_label} measured on different hosts or postures:")
         for d in diffs:
             print(f"  {d}")
 
@@ -546,3 +546,31 @@ def _total_delta_pct(measurements):
     base_total = sum(m.base_mean for m in measurements)
     target_total = sum(m.target_mean for m in measurements)
     return round((target_total - base_total) / base_total * 100, 2)
+
+
+def trend_table(labels, runs, series):
+    """Geomean Δ% of every metric for each run vs the first, one column per run."""
+    width = max(map(len, labels))
+    for label, run in zip(labels, runs):
+        iterations = f", iterations={run.iterations}" if run.iterations is not None else ""
+        print(f"{label:<{width}}  {run.solc_version}{iterations}")
+    print(
+        f"Δ% = GM(mean / {labels[0]} mean) - 1, GM over the n benchmarks every file "
+        "has; benchmarks weigh equally. Negative = improvement (lower is better)."
+    )
+    for label, run in zip(labels[1:], runs[1:]):
+        _print_host_mismatch_banner(runs[0], run, base_label=labels[0], target_label=label)
+    print()
+
+    show_pipeline = len({s.pipeline for s in series}) > 1
+    header = ["Metric"] + (["Pipeline"] if show_pipeline else []) + ["n", *labels[1:]]
+    rows = [
+        [s.metric] + ([s.pipeline] if show_pipeline else []) + [str(s.n)]
+        + [format_delta(d) for d in s.geomean_pct[1:]]
+        for s in series
+    ]
+    first_delta = len(header) - len(labels) + 1
+    _print_table(
+        header, rows,
+        column_color_fns={i: _delta_sign_color for i in range(first_delta, len(header))},
+    )

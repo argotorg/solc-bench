@@ -1,5 +1,5 @@
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import tomlkit
 
@@ -52,6 +52,8 @@ def load_benchmarks(benchmark_dir):
     benchmarks = {}
     for name, entry in doc.items():
         entry["tags"] = _normalize_tags(name, entry.get("tags", []))
+        if "non_test_paths" in entry:
+            _check_non_test_paths(name, entry["non_test_paths"])
         benchmarks[name] = entry
 
     for include in includes:
@@ -62,6 +64,17 @@ def load_benchmarks(benchmark_dir):
             benchmarks[key] = entry
 
     return benchmarks
+
+
+def _check_non_test_paths(name, raw):
+    """Reject a ``non_test_paths`` that is not a list of source files and
+    directories with at least one entry that isn't a ``!`` exclusion."""
+    if not isinstance(raw, list) or not all(isinstance(entry, str) for entry in raw):
+        raise ValueError(f"'{name}': non_test_paths must be a list of source paths")
+    if any(not PurePosixPath(entry.removeprefix("!")).parts for entry in raw):
+        raise ValueError(f"'{name}': non_test_paths has an empty path")
+    if all(entry.startswith("!") for entry in raw):
+        raise ValueError(f"'{name}': non_test_paths needs a path that does not start with '!'")
 
 
 def _normalize_tags(name, raw):

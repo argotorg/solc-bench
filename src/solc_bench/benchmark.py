@@ -33,6 +33,7 @@ from solc_bench.solidity import (
     metrics_from_standard_json_output,
     override_json_settings,
     resolve_solc_settings,
+    unmatched_non_test_paths,
     wrap_sol_as_standard_json,
     write_temp_json,
 )
@@ -104,8 +105,11 @@ class Benchmark:
         # bytecode instead of recompiling.
         self.last_output = None
 
-    def run(self, input_file, iterations):
+    def run(self, input_file, iterations, non_test_paths=None):
         """Run solc N times, return a PipelineResult of the aggregated metrics.
+
+        With `non_test_paths`, the bytecode sizes are also reported for just
+        the contracts of those sources.
 
         Raises SolcFailed if any iteration exits non-zero, and CompileErrors
         on the first iteration that reports errors.
@@ -114,7 +118,7 @@ class Benchmark:
         counter_len = 0
         self.last_output = None
         for i in range(iterations):
-            samples.append(self.run_once(input_file))
+            samples.append(self.run_once(input_file, non_test_paths))
 
             counter = f" [{i + 1}/{iterations}]"
             print("\b" * counter_len + counter, file=sys.stderr, end="", flush=True)
@@ -122,7 +126,7 @@ class Benchmark:
 
         return PipelineResult.from_samples(samples)
 
-    def run_once(self, input_file):
+    def run_once(self, input_file, non_test_paths=None):
         """Run solc once, collect system metrics and parse output."""
         metrics, stdout = self.invoke_solc(input_file)
         try:
@@ -135,7 +139,7 @@ class Benchmark:
             errors = compile_errors(output)
             if errors:
                 raise CompileErrors(errors)
-            metrics.update(metrics_from_standard_json_output(output))
+            metrics.update(metrics_from_standard_json_output(output, non_test_paths))
         return metrics
 
     def invoke_solc(self, input_file):
@@ -216,6 +220,7 @@ class BenchmarkSuite:
 
     def run_pipeline(
         self, input_file, name, pipeline, solc_settings, gas_project_dir=None, gas_fixtures=None,
+        non_test_paths=None,
     ):
         """Run one pipeline, record the result if no errors. Optionally run gas."""
         if self.keep_inputs:
@@ -224,7 +229,7 @@ class BenchmarkSuite:
             shutil.copy(input_file, kept_input)
         reporter.benchmark_start(name, pipeline, solc_settings)
         try:
-            result = self.benchmark.run(input_file, self.iterations)
+            result = self.benchmark.run(input_file, self.iterations, non_test_paths)
         except SolcFailed as e:
             log_path = self._write_log(name, pipeline, "solc", f"{e}\n\n{e.stderr}")
             reporter.benchmark_failed(e, log_path)
@@ -235,6 +240,12 @@ class BenchmarkSuite:
             return
 
         reporter.benchmark_done(result)
+        if non_test_paths is not None and "creation_size_no_tests" not in result.metrics:
+            print(
+                f"    WARNING: no contract under non_test_paths {non_test_paths} has bytecode, "
+                "not reporting creation_size_no_tests and runtime_size_no_tests",
+                file=sys.stderr,
+            )
 
         if gas_project_dir is not None:
             self._run_gas(result, gas_project_dir, name, pipeline, solc_settings)
@@ -347,6 +358,24 @@ class BenchmarkSuite:
         print(f"    [gas] fixtures={len(functions)} gas_used={total_gas:,}", file=sys.stderr)
         result.metrics["gas_used"] = Stats.from_samples([total_gas])
 
+    @staticmethod
+    def _non_test_paths(config, input_file):
+        """A benchmark's `non_test_paths`, or None if it has none.
+
+        Raises ValueError for an entry that none of the input's sources is
+        under: the no-tests sizes would silently count something else than
+        the entry promises.
+        """
+        if "non_test_paths" not in config:
+            return None
+        non_test_paths = [str(entry) for entry in config["non_test_paths"]]
+        with open(input_file, encoding="utf-8") as f:
+            sources = json.load(f).get("sources", {})
+        unmatched = unmatched_non_test_paths(sources, non_test_paths)
+        if unmatched:
+            raise ValueError(f"non_test_paths {unmatched} match no source in {input_file}")
+        return non_test_paths
+
     def _write_log(self, name, pipeline, kind, text):
         log_path = self.output_dir / f"{name}-{pipeline}.{kind}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -413,6 +442,12 @@ class BenchmarkSuite:
 
             bench_pipelines = pipelines or config.get("pipelines", DEFAULT_PIPELINES)
 
+            try:
+                non_test_paths = self._non_test_paths(config, input_file)
+            except ValueError as e:
+                print(f"  {name}: skipping: {e}", file=sys.stderr)
+                continue
+
             gas_project_dir = None
             if config.get("gas"):
                 try:
@@ -451,6 +486,7 @@ class BenchmarkSuite:
                         solc_settings,
                         None if ethdebug else gas_project_dir,
                         pipeline_gas_fixtures,
+                        non_test_paths,
                     )
 
         if (selected or tag_set) and not matched_any:

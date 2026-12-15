@@ -343,8 +343,9 @@ def cmd_fetch(args):
 
 def cmd_list(args):
     if args.metrics:
+        width = max(map(len, DEFAULT_SHOWN_METRICS))
         for name, (description, unit) in sorted(DEFAULT_SHOWN_METRICS.items()):
-            print(f"  {name:<16} [{unit}] {description}")
+            print(f"  {name:<{width}} [{unit}] {description}")
         return 0
 
     if not args.benchmark_dir:

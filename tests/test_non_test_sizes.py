@@ -1,12 +1,18 @@
 """creation_size_no_tests and runtime_size_no_tests: which contracts they count."""
 
+import json
+from pathlib import Path
+
 import pytest
 
+from solc_bench.config import load_benchmarks
 from solc_bench.solidity import (
     is_non_test_source,
     metrics_from_standard_json_output,
     unmatched_non_test_paths,
 )
+
+BENCHMARK_DIR = Path(__file__).resolve().parent.parent / "benchmark_data"
 
 
 def contract(creation_bytes, runtime_bytes):
@@ -81,3 +87,20 @@ def test_unmatched_non_test_paths_names_the_entries_no_source_is_under():
     assert unmatched_non_test_paths(sources, ["src/", "contracts/", "!src/mock/"]) == [
         "contracts/", "!src/mock/",
     ]
+
+
+SUITE_NON_TEST_PATHS = {
+    name: config["non_test_paths"]
+    for name, config in load_benchmarks(BENCHMARK_DIR).items()
+    if "non_test_paths" in config
+}
+
+
+def test_the_suite_has_benchmarks_with_non_test_paths():
+    assert SUITE_NON_TEST_PATHS
+
+
+@pytest.mark.parametrize("name", SUITE_NON_TEST_PATHS)
+def test_suite_non_test_paths_match_sources_of_their_input(name):
+    sources = json.loads((BENCHMARK_DIR / f"{name}.json").read_text(encoding="utf-8"))["sources"]
+    assert unmatched_non_test_paths(sources, SUITE_NON_TEST_PATHS[name]) == []

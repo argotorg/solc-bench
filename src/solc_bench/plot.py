@@ -1,5 +1,7 @@
 """Optional seaborn plots of comparison results: boxplot + per-sample scatter."""
 
+from pathlib import Path
+
 _DEPS_HINT = (
     "plotting requires the 'plot' extra; install with: "
     "pip install 'solc-bench[plot]' (or: pip install seaborn)"
@@ -208,3 +210,63 @@ def plot_cross_pipeline(
     fig.savefig(output_path, dpi=120, bbox_inches="tight")
     plt.close(fig)
     return output_path, n_bench
+
+
+# Validated for colorblind separation on a white surface.
+_TREND_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+_TREND_TEXT = "#1f1f1f"
+_TREND_MUTED = "#6b6b6b"
+_TREND_GRID = "#e7e7e7"
+
+
+def plot_trend(labels, series, output_dir):
+    """One PNG per metric: geomean Δ% vs the first run, a line per pipeline, the
+    middle 50% of benchmarks shaded. Returns the written paths."""
+    _, plt = _import_deps()
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    pipelines = sorted({s.pipeline for s in series})
+    n_colors = len(_TREND_COLORS)
+    style = {
+        p: (_TREND_COLORS[i % n_colors], ("-", "--", ":")[i // n_colors % 3])
+        for i, p in enumerate(pipelines)
+    }
+    single = len(pipelines) == 1
+    xs = list(range(len(labels)))
+
+    paths = []
+    for metric in dict.fromkeys(s.metric for s in series):
+        fig, ax = plt.subplots(figsize=(max(6.0, 1.3 * len(labels) + 1.5), 4.5), dpi=150)
+        for s in (s for s in series if s.metric == metric):
+            c, linestyle = style[s.pipeline]
+            ax.fill_between(xs, s.q1_pct, s.q3_pct, color=c, alpha=0.2, linewidth=0,
+                            label="middle 50% of benchmarks" if single else None)
+            ax.plot(xs, s.geomean_pct, color=c, linestyle=linestyle, linewidth=2,
+                    marker="o", markersize=7,
+                    label=f"geomean (n={s.n})" if single else f"{s.pipeline} (n={s.n})")
+            if single:
+                for x, y in zip(xs, s.geomean_pct):
+                    ax.annotate(f"{y:+.1f}%", (x, y), textcoords="offset points", xytext=(0, 10),
+                                ha="center", fontsize=9, color=_TREND_TEXT)
+        ax.axhline(0, color=_TREND_MUTED, linewidth=1)
+        ax.margins(y=0.15)
+        ax.set_xticks(xs, labels)
+        _rotate_xticks(ax, len(labels) if max(map(len, labels)) > 10 else 0)
+        ax.set_ylabel(f"Δ% vs {labels[0]}", color=_TREND_TEXT)
+        title = metric if single else f"{metric}  (band: middle 50% of benchmarks)"
+        ax.set_title(f"{title}  [{pipelines[0]}]" if single else title, color=_TREND_TEXT, loc="left")
+        ax.grid(axis="y", color=_TREND_GRID, linewidth=0.8)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_color(_TREND_GRID)
+        ax.tick_params(colors=_TREND_MUTED)
+        ax.legend(frameon=False, fontsize=9, loc="best")
+        fig.tight_layout()
+        path = output_dir / f"{metric}.png"
+        fig.savefig(path)
+        plt.close(fig)
+        paths.append(path)
+    return paths

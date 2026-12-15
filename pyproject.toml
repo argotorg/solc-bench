@@ -12,7 +12,7 @@ readme = "README.md"
 dependencies = ["eth-hash[pycryptodome]", "pydantic>=2", "requests>=2.31", "scipy>=1.10", "tomlkit"]
 
 [project.optional-dependencies]
-plot = ["seaborn>=0.12"]
+plot = ["matplotlib>=3.5", "seaborn>=0.12"]
 test = ["pytest"]
 
 [project.scripts]

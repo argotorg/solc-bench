@@ -28,7 +28,7 @@ def test_include_rejects_duplicate_names(tmp_path):
         ("[]", "needs a path that does not start with '!'"),
         ('["!src/mocks/"]', "needs a path that does not start with '!'"),
         ('["src/", "!"]', "has an empty path"),
-        ('["src/", "./"]', "has an empty path"),
+        ('["src/", ""]', "has an empty path"),
     ],
 )
 def test_malformed_non_test_paths_are_rejected(tmp_path, non_test_paths, problem):
@@ -37,6 +37,11 @@ def test_malformed_non_test_paths_are_rejected(tmp_path, non_test_paths, problem
     )
     with pytest.raises(ValueError, match=f"'foo': non_test_paths {problem}"):
         load_benchmarks(tmp_path)
+
+
+def test_dot_is_a_valid_non_test_path(tmp_path):
+    (tmp_path / "benchmarks.toml").write_text('[foo]\nnon_test_paths = ["."]\n', encoding="utf-8")
+    assert load_benchmarks(tmp_path)["foo"]["non_test_paths"] == ["."]
 
 
 def test_non_test_paths_are_kept(tmp_path):

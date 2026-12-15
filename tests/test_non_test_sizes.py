@@ -75,6 +75,10 @@ def test_no_tests_sizes_are_left_out_when_nothing_under_the_paths_has_bytecode()
         ("src/mocks/VaultMock.sol", ["!src/mocks/", "src/"], False),
         ("src/Vault.sol", ["src/", "!src/mocks/"], True),
         ("contracts/Vault.sol", ["src/", "contracts/"], True),
+        # "." is every source.
+        ("Vault.sol", ["."], True),
+        ("lib/oz/ERC20.sol", ["."], True),
+        ("test/Vault.t.sol", [".", "!test/"], False),
     ],
 )
 def test_is_non_test_source(source, non_test_paths, expected):

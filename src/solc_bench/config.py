@@ -1,5 +1,5 @@
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import tomlkit
 
@@ -68,10 +68,11 @@ def load_benchmarks(benchmark_dir):
 
 def _check_non_test_paths(name, raw):
     """Reject a ``non_test_paths`` that is not a list of source files and
-    directories with at least one entry that isn't a ``!`` exclusion."""
+    directories (``.`` for all of them) with at least one entry that isn't a
+    ``!`` exclusion."""
     if not isinstance(raw, list) or not all(isinstance(entry, str) for entry in raw):
         raise ValueError(f"'{name}': non_test_paths must be a list of source paths")
-    if any(not PurePosixPath(entry.removeprefix("!")).parts for entry in raw):
+    if any(not entry.removeprefix("!") for entry in raw):
         raise ValueError(f"'{name}': non_test_paths has an empty path")
     if all(entry.startswith("!") for entry in raw):
         raise ValueError(f"'{name}': non_test_paths needs a path that does not start with '!'")

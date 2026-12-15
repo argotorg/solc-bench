@@ -5,12 +5,14 @@ source = "https://github.com/OpenZeppelin/openzeppelin-contracts"
 version = "v5.6.1"
 pipelines = ["evmasm", "ir"]
 tags = ["openzeppelin", "slow"]
+non_test_paths = ["contracts/", "!contracts/mocks/"]
 
 ["solady-0.1.26"]
 source = "https://github.com/Vectorized/solady"
 version = "v0.1.26"
 pipelines = ["evmasm", "ir"]
 tags = ["solady", "library", "slow"]
+non_test_paths = ["src/"]
 
 ["prb-math-4.1.1"]
 source = "https://github.com/PaulRBerg/prb-math"
@@ -23,24 +25,28 @@ source = "https://github.com/foundry-rs/forge-std"
 version = "v1.16.1"
 pipelines = ["evmasm", "ir"]
 tags = ["foundry", "tooling", "med"]
+non_test_paths = ["src/"]
 
 ["v4-core-4.0.0"]
 source = "https://github.com/Uniswap/v4-core"
 version = "v4.0.0"
 pipelines = ["evmasm", "ir"]
 tags = ["uniswap", "amm", "slow"]
+non_test_paths = ["src/", "!src/test/"]
 
 ["morpho-blue-1.0.0"]
 source = "https://github.com/morpho-org/morpho-blue"
 version = "v1.0.0"
 pipelines = ["evmasm", "ir"]
 tags = ["morpho", "lending", "med"]
+non_test_paths = ["src/", "!src/mocks/"]
 
 ["seaport-1.6"]
 source = "https://github.com/ProjectOpenSea/seaport"
 version = "1.6"
 pipelines = ["evmasm", "ir"]
 tags = ["seaport", "marketplace", "slow"]
+non_test_paths = ["contracts/", "!contracts/test/"]
 # TransferHelper hits a "stack too deep" YulException under the IR pipeline.
 # Exclude it, plus the script/tests whose codegen would otherwise force it to
 # be compiled (type(TransferHelper).creationCode / new TransferHelper).
@@ -57,6 +63,7 @@ source = "https://github.com/transmissions11/solmate"
 version = "v6"
 pipelines = ["evmasm", "ir"]
 tags = ["solmate", "library", "med"]
+non_test_paths = ["src/", "!src/test/"]
 
 ["solarray-a547630"]
 source = "https://github.com/evmcheb/solarray"
@@ -92,6 +99,7 @@ source = "https://github.com/safe-global/safe-smart-account"
 version = "v1.5.0"
 pipelines = ["evmasm", "ir"]
 tags = ["safe", "wallet", "fast"]
+non_test_paths = ["contracts/", "!contracts/test/"]
 
 # Extracted manually from Hardhat build-info. Hardhat splits the build into 4
 # compilation jobs (settings overrides); this is the main 91-source job, which
@@ -101,6 +109,7 @@ source = "https://github.com/eth-infinitism/account-abstraction"
 version = "v0.8.0"
 pipelines = ["evmasm", "ir"]
 tags = ["erc4337", "wallet", "fast"]
+non_test_paths = ["contracts/", "!contracts/test/"]
 
 # The Forge project lives in the contracts/ subdirectory of the repo.
 ["sp1-contracts-6.1.1"]
@@ -108,6 +117,7 @@ source = "https://github.com/succinctlabs/sp1-contracts"
 version = "v6.1.1"
 pipelines = ["evmasm", "ir"]
 tags = ["sp1", "zk", "verifier", "med"]
+non_test_paths = ["src/"]
 
 # Requires via-IR: src/SignatureTransfer.sol hits "stack too deep" under the
 # legacy pipeline (the project sets via_ir = true in foundry.toml).
@@ -117,6 +127,7 @@ source = "https://github.com/Uniswap/permit2"
 version = "cc56ad0f3439c502c246fc5cfcc3db92bb8b7219"
 pipelines = ["ir"]
 tags = ["uniswap", "permit2", "med"]
+non_test_paths = ["src/"]
 
 # Requires via-IR: contracts/modules/uniswap/v3/V3SwapRouter.sol hits "stack
 # too deep" under the legacy pipeline (the project sets via_ir = true).
@@ -128,12 +139,14 @@ source = "https://github.com/Uniswap/universal-router"
 version = "cb222d358a2ea780feedee6990ff8a3c185301bf"
 pipelines = ["ir"]
 tags = ["uniswap", "router", "med"]
+non_test_paths = ["contracts/", "!contracts/test/"]
 
 ["aave-v3-origin-3.6.0"]
 source = "https://github.com/aave-dao/aave-v3-origin"
 version = "v3.6.0"
 pipelines = ["evmasm", "ir"]
 tags = ["aave", "lending", "slow"]
+non_test_paths = ["src/", "!src/contracts/mocks/"]
 
 # Requires legacy pipeline: contracts/Safe.sol hits "stack too deep" under the
 # via-IR. Exact version pragmas were rewritten to >= for extraction.
@@ -142,6 +155,7 @@ source = "https://github.com/ethereum-optimism/optimism"
 version = "op-contracts/v7.0.0"
 pipelines = ["evmasm"]
 tags = ["optimism", "bridge", "slow"]
+non_test_paths = ["src/"]
 
 # Single-file benchmarks extracted from real deployed mainnet contracts via
 # https://github.com/DanielVF/purplebench (flattened Etherscan-verified source

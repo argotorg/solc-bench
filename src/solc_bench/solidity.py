@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 from contextlib import contextmanager
+from pathlib import PurePosixPath
 
 from solc_bench.config import PIPELINE_CONFIGS
 
@@ -103,26 +104,60 @@ def compile_errors(output) -> list[str]:
     ]
 
 
-def metrics_from_standard_json_output(output) -> dict:
+def is_non_test_source(source_path, non_test_paths) -> bool:
+    """Whether a source is under a benchmark's `non_test_paths`.
+
+    The list names source files and directories; an entry starting with `!`
+    takes a file or directory out again, wherever it is in the list.
+    """
+    # Source names use forward slashes on every host.
+    source = PurePosixPath(source_path)
+    non_test = False
+    for entry in non_test_paths:
+        if source.is_relative_to(entry.removeprefix("!")):
+            if entry.startswith("!"):
+                return False
+            non_test = True
+    return non_test
+
+
+def unmatched_non_test_paths(source_paths, non_test_paths) -> list[str]:
+    """The `non_test_paths` entries that no source is under, e.g. a typo or a
+    directory the project no longer has."""
+    sources = [PurePosixPath(path) for path in source_paths]
+    return [
+        entry
+        for entry in non_test_paths
+        if not any(source.is_relative_to(entry.removeprefix("!")) for source in sources)
+    ]
+
+
+def metrics_from_standard_json_output(output, non_test_paths=None) -> dict:
+    """Metrics read from a standard-json output.
+
+    With `non_test_paths`, the bytecode sizes are also summed over just the
+    contracts of those sources, as creation_size_no_tests and
+    runtime_size_no_tests.
+    """
     metrics = {}
 
-    creation_size = 0
-    runtime_size = 0
+    sizes = dict.fromkeys(
+        ("creation_size", "runtime_size", "creation_size_no_tests", "runtime_size_no_tests"), 0
+    )
     contracts = output.get("contracts", {})
-    for source_contracts in contracts.values():
+    for source_path, source_contracts in contracts.items():
+        non_test = non_test_paths is not None and is_non_test_source(source_path, non_test_paths)
         for contract_data in source_contracts.values():
             evm = contract_data.get("evm", {})
-            creation = evm.get("bytecode", {}).get("object", "")
-            runtime = evm.get("deployedBytecode", {}).get("object", "")
-            if creation:
-                creation_size += len(creation) // 2
-            if runtime:
-                runtime_size += len(runtime) // 2
+            creation = len(evm.get("bytecode", {}).get("object", "")) // 2
+            runtime = len(evm.get("deployedBytecode", {}).get("object", "")) // 2
+            sizes["creation_size"] += creation
+            sizes["runtime_size"] += runtime
+            if non_test:
+                sizes["creation_size_no_tests"] += creation
+                sizes["runtime_size_no_tests"] += runtime
 
-    if creation_size > 0:
-        metrics["creation_size"] = creation_size
-    if runtime_size > 0:
-        metrics["runtime_size"] = runtime_size
+    metrics.update({name: size for name, size in sizes.items() if size > 0})
 
     ethdebug_size = _ethdebug_output_size(output)
     if ethdebug_size > 0:

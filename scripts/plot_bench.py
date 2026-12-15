@@ -45,6 +45,8 @@ UNITS = {
     "bytecode_size": ("{:,.0f}B", "smaller", "larger"),
     "creation_size": ("{:,.0f}B", "smaller", "larger"),
     "runtime_size": ("{:,.0f}B", "smaller", "larger"),
+    "creation_size_no_tests": ("{:,.0f}B", "smaller", "larger"),
+    "runtime_size_no_tests": ("{:,.0f}B", "smaller", "larger"),
     "instructions": ("{:.3g}", "fewer", "more"),
     "cycles": ("{:.3g}", "fewer", "more"),
     "cache_references": ("{:.3g}", "fewer", "more"),

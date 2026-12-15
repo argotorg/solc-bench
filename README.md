@@ -68,6 +68,8 @@ and `gas_used`, which needs `run --evmone` (see [Mainnet gas fixtures](#mainnet-
 | `cache_miss_rate` | `cache_misses / cache_references` | % | `perf stat` |
 | `creation_size` | Total creation bytecode size | bytes | solc output |
 | `runtime_size` | Total runtime bytecode size | bytes | solc output |
+| `creation_size_no_tests` | `creation_size` without tests (see [Sizes without tests](#sizes-without-tests)) | bytes | solc output |
+| `runtime_size_no_tests` | `runtime_size` without tests | bytes | solc output |
 | `ethdebug_size` | Serialized ETHDebug JSON output size | bytes | solc output |
 | `deployment_gas` | Total deployment gas | gas | `forge test --gas-report` |
 | `method_gas` | Total method-call gas (`mean * calls`) | gas | `forge test --gas-report` |
@@ -240,8 +242,9 @@ directory named after the TOML key:
 solc-bench extract --solc ./solc --project /tmp/openzeppelin-5.6.1 --output-dir ./benchmark_data
 ```
 
-Then add the TOML entry. `extract` skips existing JSONs and never touches
-`benchmarks.toml`.
+Then add the TOML entry, with `non_test_paths` if the project has tests (see
+[Sizes without tests](#sizes-without-tests)). `extract` skips existing JSONs
+and never touches `benchmarks.toml`.
 
 Upstream code rarely compiles with solc 0.9.0 as is, so migrate the new input.
 `scripts/migrate_0_9.py` rewrites it in place to compile with both 0.8.x and
@@ -253,6 +256,19 @@ If the input has subsets, run `scripts/regenerate_subsets.sh` afterwards.
 ```bash
 python scripts/migrate_0_9.py benchmark_data/openzeppelin-5.6.1.json
 ```
+
+### Sizes without tests
+
+An input extracted from a Forge project compiles its tests, scripts and their dependencies too.
+`non_test_paths` determines the source files and directories that hold the project's own contracts.
+A `!` entry takes a file or directory out again:
+
+```toml
+["morpho-blue-1.0.0"]
+non_test_paths = ["src/", "!src/mocks/"]
+```
+
+`run` then also reports `creation_size_no_tests` and `runtime_size_no_tests`.
 
 ### Gas benchmarks
 

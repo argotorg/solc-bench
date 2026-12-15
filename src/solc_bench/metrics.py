@@ -40,6 +40,14 @@ COMPILER = {
         "Sum of runtime bytecode size across all contracts in the Standard JSON Output",
         "bytes",
     ),
+    "creation_size_no_tests": (
+        "creation_size of just the contracts under the benchmark's non_test_paths",
+        "bytes",
+    ),
+    "runtime_size_no_tests": (
+        "runtime_size of just the contracts under the benchmark's non_test_paths",
+        "bytes",
+    ),
     "ethdebug_size": (
         "Serialized ETHDebug JSON output size across all requested ETHDebug artifacts",
         "bytes",

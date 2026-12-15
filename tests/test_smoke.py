@@ -178,6 +178,60 @@ def test_run_suite_by_name(cli, solc, tmp_path):
             assert_metric(result, "creation_size")
 
 
+COUNTER_TEST = """\
+// SPDX-License-Identifier: GPL-3.0
+pragma solidity >=0.8.0;
+
+import "../src/Counter.sol";
+
+contract CounterTest {
+    function testIncrement() external {
+        Counter counter = new Counter();
+        counter.increment();
+        require(counter.count() == 1);
+    }
+}
+"""
+
+
+def test_run_suite_reports_sizes_with_and_without_tests(cli, solc, contract, tmp_path):
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "benchmarks.toml").write_text(
+        '[project]\npipelines = ["evmasm"]\nnon_test_paths = ["src/"]\n'
+        '[stale-paths]\npipelines = ["evmasm"]\nnon_test_paths = ["src/", "contracts/"]\n',
+        encoding="utf-8",
+    )
+    standard_json = json.dumps({
+        "language": "Solidity",
+        "sources": {
+            "src/Counter.sol": {"content": CONTRACT},
+            "test/Counter.t.sol": {"content": COUNTER_TEST},
+        },
+        "settings": {"outputSelection": {"*": {"*": ["evm.bytecode.object"]}}},
+    })
+    for name in ("project", "stale-paths"):
+        (suite / f"{name}.json").write_text(standard_json, encoding="utf-8")
+    out = tmp_path / "out.json"
+    proc = cli("run", "--solc", solc, "--iterations", "1", "--benchmark-dir", suite, "-o", out)
+
+    # Ground truth for the size without tests: Counter compiled on its own.
+    alone = tmp_path / "alone.json"
+    cli("run", "--solc", solc, "--iterations", "1", "--pipeline", "evmasm", "-o", alone, contract)
+    counter_size = load_json(alone)["results"]["Counter"]["evmasm"]["creation_size"]["median"]
+
+    results = load_json(out)["results"]
+    result = results["project"]["evmasm"]
+    assert result["creation_size_no_tests"]["median"] == counter_size
+    # CounterTest embeds Counter's creation code to deploy it.
+    assert result["creation_size"]["median"] > 2 * counter_size
+    assert "creation_size_no_tests" not in load_json(alone)["results"]["Counter"]["evmasm"]
+
+    # An entry no source is under would silently count something else.
+    assert "stale-paths" not in results
+    assert "stale-paths: skipping: non_test_paths ['contracts/'] match no source" in proc.stderr
+
+
 def test_run_suite_reports_gas_used_with_evmone(cli, solc, evmone, tmp_path):
     out = tmp_path / "gas.json"
     cli(
